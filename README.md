@@ -1,143 +1,260 @@
-<div align="center">
-
-# AI-ASSISTED SOAR PLATFORM
-
-### SECURITY ORCHESTRATION, AUTOMATION & RESPONSE
-
-**END-OF-STUDY PROJECT · DXC TECHNOLOGY MOROCCO**
-
-<img src="https://readme-typing-svg.demolab.com?font=Inter&amp;weight=500&amp;size=19&amp;duration=3500&amp;pause=1100&amp;color=7C3AED&amp;center=true&amp;vCenter=true&amp;width=700&amp;height=45&amp;lines=Connecting+Detection+with+Response;AI-Assisted+Triage+and+Security+Automation;Threat+Intelligence+%7C+Orchestration+%7C+Incident+Response" alt="AI-assisted security orchestration and response" width="700" />
-
-<br/>
-
-<img src="https://img.shields.io/badge/SECURITY_AUTOMATION-7C3AED?style=for-the-badge" alt="Security automation" />
-<img src="https://img.shields.io/badge/AI_ASSISTED_TRIAGE-7C3AED?style=for-the-badge" alt="AI-assisted triage" />
-<img src="https://img.shields.io/badge/SOC_WORKFLOWS-7C3AED?style=for-the-badge" alt="SOC workflows" />
-
-<br/>
-<br/>
-
-[**WATCH THE FULL DEMONSTRATION**](https://www.youtube.com/watch?v=-YEg57C7JsY)
-
-</div>
-
----
-
-![SOAR detection-to-response pipeline](./assets/title.png)
-
-
-A full-stack Security Orchestration, Automation and Response platform built to demonstrate end-to-end SOC workflows: detection, AI-assisted triage, threat intelligence enrichment, and automated response — across phishing email, web application attacks, and Active Directory threats.  A full walkthrough of the platform in action is available here: [Demo video](https://www.youtube.com/watch?v=-YEg57C7JsY)
-
-This project was built as a PFE (end-of-study project) in collaboration with **DXC Technology Morocco**, simulating a real-world SOC environment and integrating several industry-standard security tools into a single orchestration layer.
-
-> **Note:** This repository contains documentation and architecture only. The source code is not publicly available because this is an internal project intended for implementation. It contains proprietary business logic, environment-specific configurations, and infrastructure details that are not suitable for public release.
-
----
-
-## Architecture overview
-
-![SOAR detection-to-response pipeline](./assets/diagram.png)
-
-![SOAR detection-to-response pipeline](./assets/tools-stack.png)
-
----
-
-## Architecture overview
-
-![SOAR detection-to-response pipeline](./assets/architecture.png)
-
-The diagram above shows the full lifecycle: three ingestion sources feed a shared correlation engine, which triggers AI threat analysis once enough events from the same source are seen. The result flows through threat-intel and sandbox enrichment into a case-management alert, and from there into a gated analyst workflow — assign, set verdict, contain, close — where containment actions are only unlocked after a true-positive verdict.
-
-The backend is a Django application using an ASGI server for real-time delivery; every detection, correlation result, and analyst action is pushed to the browser over a persistent WebSocket connection so the dashboard updates live with no polling for time-critical events.
-
----
-
-## Core components
-
-**Ingestion layer.** Each module has its own collector. The phishing collector polls a mail capture sink and parses MIME content. The web-attack collector watches an inbound log directory and parses structured attack records. The AD collector exposes an authenticated REST endpoint that receives forwarded Windows Security and Sysmon events from a log-shipping agent; non-actionable noise (process creation, DNS telemetry, etc.) is filtered at ingestion so the analyst-facing event stream only contains security-relevant authentication and account-management events.
-
-**Correlation engine.** Raw events are grouped by source indicator (attacking IP) within a rolling time window. Once a source crosses a minimum event threshold, the correlator assembles a campaign summary and hands it to the AI analysis layer. Re-analysis is triggered at increasing event counts so long-running campaigns get progressively richer assessments rather than one static verdict.
-
-**AI threat analysis.** LLM is prompted with the structured campaign data and asked to return four things in a fixed format: a plain-language summary of attacker intent, the corresponding Cyber Kill Chain stage, a prediction of the attacker's likely next move, and a concrete recommended action. This keeps the model's output both human-readable and machine-parseable, since the same text is later embedded verbatim into the case record.
-
-**Threat intelligence enrichment.** Every observable (IP, domain, URL, email address) extracted from an event is checked against a self-hosted threat-intel platform. Hits are surfaced inline in the dashboard and also pushed back as new indicators after an analyst confirms a true positive, so the threat-intel instance grows from the SOC's own confirmed incidents over time.
-
-**Sandboxed IOC analysis.** Phishing-specific indicators are additionally submitted in parallel to a job-based analysis orchestrator running several detection engines (reputation lookups, malicious-URL databases, file/URL sandboxing). Results are polled asynchronously and merged into the verdict with a confidence boost when multiple engines agree, rather than blocking the UI on slow external lookups.
-
-**Case management integration.** Every correlated campaign or detected phishing email becomes an alert in a dedicated case-management platform. Alerts deliberately wait until the AI analysis is available so the very first artifact an analyst sees already contains the kill-chain assessment — there is no separate "raw alert, then enrichment" step. When an analyst works the queue and confirms a true positive, the alert is promoted to a full case with the AI analysis embedded in the case description, observables registered, MITRE ATT&CK technique tagging applied, and a remediation checklist auto-generated from the actions actually executed.
-
-**Guided analyst workflow.** Response actions in the UI are intentionally sequenced and gated: an analyst must claim ("assign") a campaign before a verdict can be entered, and the verdict must be confirmed as a true positive before any containment action becomes available. Marking something a false positive locks the response controls entirely. This mirrors real SOC playbook discipline and produces a clean, defensible audit trail rather than allowing ad hoc actions in any order.
-
-**Active response actions.**
-- IP blocking at the host firewall, with the same indicator simultaneously added to an internal blacklist and pushed to threat intel.
-- Real remote execution against the Active Directory domain controller over WinRM for account containment: disabling a compromised account and forcibly terminating its active sessions, both performed with live PowerShell execution against the directory service rather than being simulated.
-- One-click case creation that closes the loop: closes the working alert, finalizes the case timeline, and writes a structured remediation summary as a case comment.
-
-**Admin / supervisor view.** A separate dashboard gives a team lead visibility across all three modules at once: case load and resolution time per analyst, an unassigned-work queue, a full audit log of every analyst action across the platform, and basic health checks on the integrated services.
-
----
-
-## Graph-based reasoning
- 
-Two of the three modules don't just score events in isolation — they reason over an actual graph. The phishing module builds a NetworkX directed graph of normal sender-receiver relationships across the organization (who manages whom, who's a colleague, who communicates frequently); an email between two people with no edge between them is treated as a real signal, on top of the usual SPF/DKIM and content checks. The Active Directory module goes further: it parses a BloodHound export into a NetworkX graph of privilege relationships (GenericWrite, DCSync, WriteOwner, and similar edges) and runs `shortest_path` from every user to Domain Admin, so each account's baseline risk score is literally "how many hops from full compromise." The web attacks module renders its own attack-path graph showing which infrastructure component a given attack actually reached, but that one is a fixed topology visualization rather than a NetworkX computation.
- 
-![Graph-based reasoning by module](./assets/networkx-usage.png)
-
-
-## Views
-
-**Analyst.** The day-to-day working surface — a personal queue split by module, a campaign or alert detail panel carrying the AI analysis and threat-intel hits, and the gated assign → verdict → contain → close sequence described above.
-
-![Analyst view](./assets/analyst-view.png)
-
-**Admin / supervisor.** A separate cross-module dashboard for team leads: KPIs, per-analyst load and MTTR, an unassigned-work queue for reassignment, a full audit trail, and health checks on the integrated services.
-
-![Admin view](./assets/admin-view.png)
-
----
-
-## Results — mean time to respond
-
-Mean time to respond (MTTR) was tracked across all three modules against a manual-process baseline (a SOC analyst working the same detection sources without correlation, AI triage, or automated containment). The platform's correlation, AI-assisted analysis, and one-click containment actions cut MTTR by roughly 90-96% depending on the module, with the largest relative gain on web attacks where automated IP blocking removes almost all of the manual investigation step.
-
-![MTTR before and after SOAR](./assets/mttr-comparison.png)
-
----
-
-## Engineering decisions worth noting
-
-- **Real-time delivery over polling.** New detections, correlation results, and AI verdicts are pushed to connected dashboards via WebSocket the moment they're available; periodic REST polling is reserved only for slower-changing aggregate statistics (KPIs, queue counts), which keeps the UI responsive without hammering the backend.
-- **Aggressive payload trimming.** Several endpoints were re-profiled mid-project after they were found to be serializing far more data than the UI actually rendered (e.g. full case objects vs. the handful of fields shown in a KPI tile); trimming these cut payload sizes by roughly 90% on the busiest endpoints.
-- **Idempotent alerting.** Campaign alerts are keyed so that re-analysis of an ongoing campaign updates the existing record rather than spawning duplicate alerts in the case-management tool — important once a single attacking IP can trigger five or six re-analyses as a campaign grows.
-- **Noise filtering at the edge.** Endpoint telemetry (process creation, file writes, DNS queries) is filtered out before it ever reaches the database, since a single domain controller can generate thousands of these per minute and none of them are independently actionable for a SOC analyst in this context — only authentication and account-state events are persisted and correlated.
-- **Graceful degradation.** Threat-intel and sandbox-analyzer calls run in non-blocking background tasks; if either service is temporarily unavailable, detection, correlation, and the analyst workflow continue uninterrupted and simply show the enrichment as pending.
-
----
-
-## Tech stack
-
-![SOAR detection-to-response pipeline](./assets/staack.png)
-
-
----
-
-## Demo scenarios
-
-The platform ships with simulator scripts (not included in this repo) that generate realistic, multi-stage attack campaigns against each module — multi-vector web attacks from several attacker IPs, a mixed batch of phishing and legitimate emails using real-but-defanged malicious indicators, and brute-force/credential-attack campaigns against Active Directory — to demonstrate the full detect → correlate → analyze → enrich → respond → document loop without requiring a live attacker.
-
-A full walkthrough of the platform in action is available here: [Demo video](https://www.youtube.com/watch?v=-YEg57C7JsY)
-
-
----
-
-<div align="center">
-
-### AI-ASSISTED SOAR PLATFORM
-
-*Detection · Analysis · Enrichment · Response*
-
-<a href="https://www.youtube.com/watch?v=-YEg57C7JsY">
-  <img src="https://img.shields.io/badge/WATCH_PROJECT_DEMO-7C3AED?style=for-the-badge" alt="Watch the full project demonstration" />
-</a>
-
+<div align="center">SOAR PLATFORM
+SECURITY ORCHESTRATION, AUTOMATION & INCIDENT RESPONSE
+DESIGNED AND DEVELOPED FROM SCRATCH
+<img src="https://readme-typing-svg.demolab.com?font=Inter&amp;weight=500&amp;size=19&amp;duration=3500&amp;pause=1100&amp;color=7C3AED&amp;center=true&amp;vCenter=true&amp;width=800&amp;height=45&amp;lines=Security+Engineering+%7C+SIEM+%7C+SOAR;From+Detection+to+Incident+Response;Threat+Intelligence+%7C+Security+Automation;AI-Assisted+Analysis+%7C+SOC+Orchestration" alt="Security orchestration and automation" />
+
+
+
+
+Project Author & Developer
+Lamhamedi-Cherradi Younes
+
+Security Engineer · SIEM & SOAR Engineering · DevSecOps · Systems Integration
+
+WATCH THE FULL PROJECT DEMONSTRATION
+</div>01 — Project Overview
+I designed and developed a Security Orchestration, Automation and Response (SOAR) platform from scratch, integrating security event ingestion, detection and correlation, threat intelligence, AI-assisted investigation, case management and authorized incident response into a unified SOC workflow.
+
+Developed as an end-of-study project (PFE) in collaboration with DXC Technology Morocco, the platform demonstrates end-to-end security operations in a controlled SOC environment across three threat domains: phishing, web application attacks and Active Directory threats.
+
+The custom orchestration layer coordinates existing security technologies, including TheHive, Cortex, MISP and Wazuh. TheHive provides alert and case management; the custom platform implements correlation, enrichment coordination, analyst workflows and response automation. AI is a decision-support component, not the SOAR platform itself or the authority for containment.
+02 — Engineering Contribution
+Domain	Implementation
+Security architecture	Design of the detection-to-response workflow and integration boundaries
+SIEM integration	Ingestion and filtering of security telemetry from multiple sources
+Detection engineering	Source-based correlation, rolling windows and campaign analysis
+SOAR engineering	Custom orchestration logic, workflow state and response actions
+Threat intelligence	Observable enrichment and confirmed-indicator feedback through MISP
+Incident management	TheHive alert and case lifecycle integration
+Security analysis	Cortex analyzers, graph analytics and AI-assisted triage
+Full-stack engineering	Django backend, authenticated REST APIs, analyst and supervisor dashboards
+Real-time systems	ASGI and WebSocket-based event delivery
+Cloud infrastructure & DevSecOps	AWS deployment, service integration and security-conscious configuration
+Testing & validation	Controlled attack simulations, workflow testing and performance optimization
+
+
+03 — High-Level Architecture
+```mermaid
+flowchart TD
+    subgraph SOURCES[Security telemetry]
+        MAIL[Email capture service]
+        WEB[Web attack logs]
+        AD[Windows Security and Sysmon events]
+        WAZ[Wazuh / log forwarding]
+        AD --> WAZ
+    end
+    subgraph SOAR[Custom SOAR platform - Django / ASGI]
+        P[Phishing collector]
+        W[Web log collector]
+        A[Authenticated AD ingestion API]
+        C[Filtering and correlation]
+        AI[AI-assisted analysis]
+        E[Enrichment orchestration]
+        F[Analyst workflow and response engine]
+        P --> C
+        W --> C
+        A --> C
+        C --> AI --> E --> F
+    end
+    MAIL --> P
+    WEB --> W
+    WAZ --> A
+    E <-->|IOC lookup and feedback| MISP[MISP - Threat intelligence]
+    E <-->|Analyzer jobs and results| COR[Cortex - Observable analysis]
+    F <-->|Alerts and cases| HIVE[TheHive - Case management]
+    F <-->|WebSocket events and analyst actions| UI[SOC analyst and supervisor dashboards]
+    F -->|Authorized containment| FW[Host firewall]
+    F -->|Authorized account actions| DC[Active Directory]
+    classDef core fill:#ede9fe,stroke:#7c3aed,color:#24104f
+    classDef ext fill:#e0f2fe,stroke:#0284c7,color:#082f49
+    class P,W,A,C,AI,E,F core
+    class MISP,COR,HIVE,WAZ ext
+```
+This is a conceptual reconstruction of the documented integrations, not a disclosure of private deployment topology. External analyzer enrichment is applied where relevant, particularly to phishing observables.
+04 — Security Event Ingestion
+Module	Collection mechanism	Security context
+Phishing	Poll email capture service and parse MIME messages	Headers, sender/recipient, SPF/DKIM, URLs and domains
+Web security	Monitor inbound log directory and parse structured records	Web attack activity and source indicators
+Active Directory	Authenticated REST endpoint receiving forwarded events	Authentication and account-management activity
+
+
+The ingestion layer filters telemetry according to each module's detection objectives. In the AD module, process and DNS telemetry outside the selected investigation scope is filtered before persistence. This is a workload-specific design choice, not a recommendation to discard these valuable event categories from a general-purpose SIEM.
+05 — Detection & Correlation Engineering
+The correlation engine groups related events by source indicator within rolling time windows. Once the relevant threshold is reached, a campaign summary is generated for further analysis. Increasing event counts trigger progressive re-analysis of ongoing campaigns.
+```mermaid
+flowchart LR
+    A[Raw events] --> B[Parse and filter]
+    B --> C[Group by source indicator]
+    C --> D[Rolling time window]
+    D --> E{Threshold reached?}
+    E -->|No| D
+    E -->|Yes| F[Campaign summary]
+    F --> G[Threat analysis]
+    G --> H[Create or update alert]
+    H --> I[Progressive re-analysis]
+    I --> G
+```
+Idempotent alerting ensures that re-analysis updates an existing campaign alert rather than repeatedly generating duplicate records in TheHive.
+06 — AI-Assisted Threat Analysis
+The LLM receives structured campaign data and generates four outputs: a threat summary including possible attacker intent, an estimated Cyber Kill Chain stage, potential next activity and a recommended action.
+
+These assessments are advisory. Predictions are not verified facts, and sensitive response operations remain gated by analyst confirmation.
+07 — Threat Intelligence & Observable Analysis
+MISP provides observable lookups and supports a feedback loop in which confirmed malicious indicators can be added to the intelligence platform. Cortex coordinates analyzer jobs for relevant phishing observables, including reputation and sandbox analysis where supported.
+```mermaid
+flowchart TD
+    A[Extract IPs, domains, URLs and email addresses] --> B[MISP lookup]
+    A -->|Phishing observables| C[Cortex analyzer jobs]
+    C --> D[Asynchronous results]
+    B --> E[Consolidated investigation context]
+    D --> E
+    E --> F[Analyst validation]
+    F --> G{Confirmed malicious?}
+    G -->|Yes| H[Record confirmed indicator in MISP]
+    G -->|No| I[No malicious-indicator publication]
+    H -. Future enrichment .-> B
+```
+External enrichment runs asynchronously so slow or temporarily unavailable services do not block the entire investigation workflow. Pending enrichment is surfaced to the analyst.
+08 — TheHive Integration & Case Management
+TheHive is the dedicated case-management component integrated with the custom SOAR engine. The platform coordinates alert creation, campaign updates, investigation context, observable registration, MITRE ATT&CK tagging and incident documentation.
+```mermaid
+sequenceDiagram
+    participant S as Custom SOAR engine
+    participant T as TheHive
+    participant A as SOC analyst
+    participant R as Response targets
+    S->>S: Correlate and analyze security events
+    S->>T: Create or update enriched alert
+    S-->>A: Present investigation context
+    A->>S: Claim investigation and submit verdict
+    alt True positive
+        A->>S: Authorize containment
+        S->>R: Execute approved response
+        R-->>S: Return action result
+        S->>T: Promote to case and record remediation
+        S->>T: Finalize incident documentation
+    else False positive
+        S->>S: Lock containment controls
+        S->>T: Document verdict and close alert
+    end
+```
+TheHive handles the case record; the custom SOAR application implements the orchestration and analyst-facing workflow. The diagram summarizes the logical lifecycle rather than prescribing an exact API call order for every module.
+09 — Incident Response & Security Automation
+Threat domain	Response capability
+Web application attacks	Authorized host-firewall IP blocking and internal blacklist updates
+Active Directory threats	Authorized account disabling and session containment using PowerShell and WinRM
+Phishing	Observable analysis, analyst verdict and incident case documentation
+Cross-module	Case creation, remediation summaries and confirmed-indicator feedback where applicable
+
+
+The workflow requires analyst assignment and a true-positive verdict before containment becomes available. False-positive verdicts lock containment actions. The controlled environment demonstrates real response execution while preserving human decision-making and auditability.
+10 — Graph-Based Security Analytics
+The platform uses NetworkX to introduce relationship context into phishing and Active Directory investigations.
+```mermaid
+flowchart TD
+    A[Graph-based analytics] --> P[Phishing]
+    A --> D[Active Directory]
+    A --> W[Web security]
+    P --> P1[Directed sender-recipient relationship graph]
+    P1 --> P2[Unexpected communication signal]
+    D --> D1[BloodHound export]
+    D1 --> D2[Privilege relationship graph]
+    D2 --> D3[Shortest paths to Domain Admin]
+    W --> W1[Fixed infrastructure topology]
+    W1 --> W2[Observed attack-path visualization]
+    P2 --> R[Investigation context]
+    D3 --> R
+    W2 --> R
+```
+- Phishing: Expected communication relationships complement email authentication and content checks.
+- Active Directory: BloodHound relationship exports, including GenericWrite, WriteOwner and DCSync-related privileges, are modeled as graph edges. Shortest-path analysis provides a baseline exposure signal based on proximity to Domain Admin.
+- Web security: A fixed topology visualization illustrates the components associated with observed attacks; it is not a NetworkX-computed attack path.
+Unexpected relationships and short privilege paths are investigation signals, not independent proof of compromise or exploitability.
+11 — Full-Stack Architecture & Real-Time SOC Workspaces
+```mermaid
+flowchart LR
+    subgraph UI[SOC interfaces]
+        A[Analyst workspace]
+        B[Supervisor workspace]
+    end
+    subgraph APP[Custom application]
+        API[Authenticated REST APIs]
+        WS[ASGI / WebSockets]
+        CORE[Django orchestration logic]
+        DATA[(Application data store)]
+        API --> CORE
+        CORE --> DATA
+        CORE --> WS
+    end
+    A -->|Commands and queries| API
+    B -->|Queries and management| API
+    WS -->|Live events| A
+    WS -->|Live events| B
+    CORE <-->|Integrations| EXT[TheHive / MISP / Cortex]
+```
+Analyst workspace	Supervisor workspace
+Personal investigation queue	Cross-module operational overview
+Campaign and alert details	Analyst workload and resolution metrics
+AI and CTI enrichment	Unassigned investigations and reassignment
+Assignment, verdict and containment	Audit trail and integrated-service health checks
+Case documentation and closure	MTTR and operational KPIs
+
+
+WebSockets deliver time-sensitive events to connected dashboards. REST polling is reserved for slower-changing aggregate statistics.
+12 — Cloud Infrastructure, Deployment & DevSecOps
+The project includes deployment on AWS, application and service integration, infrastructure configuration, operational troubleshooting and validation of the integrated environment.
+```mermaid
+flowchart TD
+    A[Application and integration development] --> B[Configuration and dependency preparation]
+    B --> C[Functional and security workflow testing]
+    C --> D[AWS deployment]
+    D --> E[Service connectivity validation]
+    E --> F[Operational health and response testing]
+    F --> G[Optimization and corrective changes]
+    G --> A
+```
+The diagram describes the engineering lifecycle rather than claiming a specific CI/CD pipeline or cloud network design. Private infrastructure details, service credentials and deployment configurations are excluded.
+13 — Performance Engineering & Results
+The project documentation reports approximately 90–96% reduction in mean time to respond (MTTR) across individual threat modules compared with a manual investigation baseline in the controlled demonstration environment.
+Engineering decision	Reported result or purpose
+Correlation, AI-assisted triage and one-click containment	Approximately 90–96% lower MTTR by module in project tests
+API payload optimization	Approximately 90% payload reduction on selected busiest endpoints
+WebSocket delivery	Timely delivery of security events without continuous polling
+Idempotent campaign alerting	Reduced duplication in case management
+Asynchronous enrichment	Reduced blocking from external service calls
+Scope-specific ingestion filtering	Reduced irrelevant telemetry in the investigation pipeline
+
+
+These are project-reported results, not independently validated production benchmarks. The exact test sample sizes, timings and measurement conditions should accompany the figures when available.
+14 — Testing & Demonstration
+Controlled simulator scripts were used to exercise phishing, web application and Active Directory threat scenarios. The scripts are not included in this public repository.
+
+The demonstration validates the complete workflow from event ingestion and correlation through enrichment, analyst verdict, authorized response and incident documentation.
+
+Watch the full demonstration on YouTube
+15 — Technology Stack
+Layer	Technologies
+Custom SOAR application	Python, Django
+Communication	REST APIs, ASGI, WebSockets
+Security monitoring	Wazuh, Windows Security logs, Sysmon
+Case management	TheHive
+Observable analysis	Cortex
+Threat intelligence	MISP
+Graph analytics	NetworkX, BloodHound exports
+AI-assisted analysis	LLM integration
+Response automation	PowerShell, WinRM, host firewall integration
+Cloud deployment	AWS
+Security frameworks	MITRE ATT&CK, Cyber Kill Chain
+
+
+16 — Confidentiality & Repository Access
+PUBLIC PROJECT DOCUMENTATION — PRIVATE SOURCE CODE
+
+This repository presents the project's engineering approach and conceptual architecture. The proprietary application source code, private configurations, credentials, infrastructure details and internal operational information are intentionally excluded. Access to private resources is subject to applicable authorization and institutional agreements.
+<div align="center">SOAR PLATFORM
+DETECT · CORRELATE · ENRICH · INVESTIGATE · RESPOND
+
+Security Engineering · SIEM Integration · SOAR · Threat Intelligence · DevSecOps
+
+WATCH THE PROJECT DEMONSTRATION
 </div>
