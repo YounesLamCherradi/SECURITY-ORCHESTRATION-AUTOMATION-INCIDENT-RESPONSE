@@ -1,17 +1,21 @@
 <div align="center">SOAR PLATFORM
 SECURITY ORCHESTRATION, AUTOMATION & INCIDENT RESPONSE
 DESIGNED AND DEVELOPED FROM SCRATCH
-<img src="https://readme-typing-svg.demolab.com?font=Inter&amp;weight=500&amp;size=19&amp;duration=3500&amp;pause=1100&amp;color=7C3AED&amp;center=true&amp;vCenter=true&amp;width=800&amp;height=45&amp;lines=Security+Engineering+%7C+SIEM+%7C+SOAR;From+Detection+to+Incident+Response;Threat+Intelligence+%7C+Security+Automation;AI-Assisted+Analysis+%7C+SOC+Orchestration" alt="Security orchestration and automation" />
 
-
-
+Security Engineering · SIEM Integration · SOAR · Threat Intelligence · Incident Response
 
 Project Author & Developer
 Lamhamedi-Cherradi Younes
 
 Security Engineer · SIEM & SOAR Engineering · DevSecOps · Systems Integration
 
-WATCH THE FULL PROJECT DEMONSTRATION
+Integrated technologies: TheHive · Cortex · MISP · Wazuh · Django · NetworkX · AWS
+FULL PROJECT VIDEO DEMONSTRATION
+Explore the custom SOAR platform in action, including detection and correlation, AI-assisted investigation, threat intelligence enrichment, TheHive case management, and authorized incident response.
+
+Watch the full demonstration on YouTube
+
+Direct video link: https://www.youtube.com/watch?v=-YEg57C7JsY
 </div>01 — Project Overview
 I designed and developed a Security Orchestration, Automation and Response (SOAR) platform from scratch, integrating security event ingestion, detection and correlation, threat intelligence, AI-assisted investigation, case management and authorized incident response into a unified SOC workflow.
 
@@ -256,5 +260,7 @@ DETECT · CORRELATE · ENRICH · INVESTIGATE · RESPOND
 
 Security Engineering · SIEM Integration · SOAR · Threat Intelligence · DevSecOps
 
-WATCH THE PROJECT DEMONSTRATION
+Watch the full project demonstration on YouTube
+
+https://www.youtube.com/watch?v=-YEg57C7JsY
 </div>
